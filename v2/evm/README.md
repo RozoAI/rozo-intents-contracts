@@ -82,19 +82,17 @@ DEPLOYER_PRIVATE_KEY=$(security find-generic-password -s ai.rozo.forwarder-v2-de
 Networks: `ethereum base bnb arbitrum polygon hyperevm world arc celo opbnb` (override the RPC with `RPC_URL=`). BNB uses
 `--legacy`; Arc uses `--legacy --with-gas-price` with the 25 gwei floor; everything else uses EIP-1559 estimation.
 
-### opBNB (204) order recovery (added 2026-11-29)
+### Order recovery on a chain without F2 / P2
 
-Order `4efd6534` paid 10.595 USDT (`0x9e5A…96f3`, 18 decimals) to its V2 forwarder `0x7a50…eF5E` on opBNB before F2 / P2
-existed there (pay-in tx `0x007410471de005211a63a7a393d3a6941a6e8e8a54ba677dc803638ddc6abacd`).
-`script/opbnb-deploy-and-flush-4efd6534.sh opbnb` deploys F2, creates P2 and flushes that clone to the hub in one run
-(`script/RecoverOrderV2.s.sol`, entry `recover()`): every step is skipped when already on chain, F2 / P2 / runtime hashes /
-clone address / hub are asserted before and after, and the deployer key comes from `DEPLOYER_PRIVATE_KEY` or the D2
-Keychain item read inside the process. `--dry-run` is a keyless simulation. `OPBNB_RPC_URL_OVERRIDE` (plus
-`DEPLOYER_ADDRESS`) is for testing against an anvil fork only; the RPC must still report chainId 204.
-Fork rehearsal (2026-11-29): gas F2 980,105 + P2 416,530 + clone-and-flush 131,482 at 0.001 gwei, about 0.0000016 BNB
-plus a small L1 data fee; the script requires 3x the measured gas at 2x the live gas price plus 0.00002 BNB.
+`script/RecoverOrderV2.s.sol` (entry `recover()`, run through `script/deploy-mainnet.sh` with
+`SCRIPT=script/RecoverOrderV2.s.sol SIG='recover()'`) recovers a payment sent to a V2 forwarder address on a chain where
+F2 / P2 did not exist yet: it deploys F2, creates P2 and flushes that clone to the hub in one run. Inputs come from the
+`RECOVER_*` environment variables documented in the contract header. Every step is skipped when already on chain, F2 /
+P2 / runtime hashes / clone address / hub are asserted before and after, and the deployer key comes from
+`DEPLOYER_PRIVATE_KEY` or the D2 Keychain item read inside the process. Order-specific wrappers are kept out of this
+repository.
 
-Key sources (`script/lib-deployer-key.sh`, shared by both one-shot scripts): `DEPLOYER_PRIVATE_KEY`, or
+Key sources (`script/lib-deployer-key.sh`, shared by the one-shot scripts): `DEPLOYER_PRIVATE_KEY`, or
 `DEPLOYER_KEY_FILE` + `DEPLOYER_KEY_NAME` (one `NAME=value` line extracted from a dotenv file, never sourced), or the D2
 Keychain item. The address is derived in-process (`script/WhoAmI.s.sol`) and must equal `EXPECTED_DEPLOYER` when set.
 
