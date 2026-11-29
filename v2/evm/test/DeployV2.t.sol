@@ -30,7 +30,7 @@ contract DeployV2Test is Test {
     }
 
     function test_BroadcastAllowlist_MainnetNeedsExplicitChainId() public view {
-        uint256[9] memory mainnets = [uint256(1), 8453, 56, 42161, 137, 999, 480, 5042, 42220];
+        uint256[10] memory mainnets = [uint256(1), 8453, 56, 42161, 137, 999, 480, 5042, 42220, 204];
         for (uint256 i; i < mainnets.length; i++) {
             assertTrue(s.isMainnetTarget(mainnets[i]));
             assertFalse(s.isBroadcastAllowed(mainnets[i], 0), "mainnet must not be broadcastable without MAINNET_CHAIN_ID");

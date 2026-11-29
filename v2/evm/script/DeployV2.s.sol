@@ -17,8 +17,8 @@ import { MPForwarderV2 } from "../src/MPForwarderV2.sol";
  *   - Idempotent: an address that already holds the expected runtime is skipped; an address that
  *     holds any other code aborts the run (never deploy "next to" foreign code).
  *   - Broadcast allowlist: the chain id is read from the RPC. Testnets 84532 / 5042002 / 11142220 may
- *     always be broadcast to. The 9 production chains (1 / 8453 / 56 / 42161 / 137 / 999 / 480 / 5042 /
- *     42220) may be broadcast to only when the environment variable MAINNET_CHAIN_ID equals the chain
+ *     always be broadcast to. The 10 production chains (1 / 8453 / 56 / 42161 / 137 / 999 / 480 / 5042 /
+ *     42220 / 204) may be broadcast to only when the environment variable MAINNET_CHAIN_ID equals the chain
  *     id read from the RPC (one chain per invocation, set explicitly by the operator). Any other
  *     chain can only be queried / estimated.
  *   - Arc fee floor: on Arc chains a broadcast requires the effective gas price to be >= 25 gwei
@@ -65,7 +65,7 @@ contract DeployV2 is Script {
     /// @notice The 9 production chains F2 / P2 are deployed to.
     function isMainnetTarget(uint256 chainId) public pure returns (bool) {
         return chainId == 1 || chainId == 8453 || chainId == 56 || chainId == 42161 || chainId == 137 || chainId == 999
-            || chainId == 480 || chainId == ARC_MAINNET || chainId == 42220;
+            || chainId == 480 || chainId == ARC_MAINNET || chainId == 42220 || chainId == 204;
     }
 
     /// @notice Broadcast allowlist. `mainnetChainId` is the operator's explicit MAINNET_CHAIN_ID (0 = unset):

@@ -17,6 +17,7 @@ declare -a CHAINS=(
   "480|World Chain|https://worldchain-mainnet.g.alchemy.com/public"
   "5042|Arc|https://rpc.mainnet.arc.io"
   "42220|Celo|https://forno.celo.org"
+  "204|opBNB|https://opbnb-mainnet-rpc.bnbchain.org"
   "84532|Base Sepolia|https://sepolia.base.org"
   "5042002|Arc testnet|https://rpc.testnet.arc.io"
   "11142220|Celo Sepolia|https://forno.celo-sepolia.celo-testnet.org"

@@ -63,6 +63,7 @@ All 9 mainnets and the 3 testnets return the same 69-byte runtime, byte-identica
 | 480 | World Chain | 69 | yes |
 | 5042 | Arc | 69 | yes |
 | 42220 | Celo | 69 | yes |
+| 204 | opBNB (checked 2026-11-29) | 69 | yes |
 | 84532 | Base Sepolia | 69 | yes |
 | 5042002 | Arc testnet | 69 | yes |
 | 11142220 | Celo Sepolia | 69 | yes |
@@ -78,8 +79,32 @@ DEPLOYER_PRIVATE_KEY=0x1 script/deploy-mainnet.sh base
 DEPLOYER_PRIVATE_KEY=$(security find-generic-password -s ai.rozo.forwarder-v2-deployer -a D2 -w) script/deploy-mainnet.sh base --broadcast
 ```
 
-Networks: `ethereum base bnb arbitrum polygon hyperevm world arc celo` (override the RPC with `RPC_URL=`). BNB uses
+Networks: `ethereum base bnb arbitrum polygon hyperevm world arc celo opbnb` (override the RPC with `RPC_URL=`). BNB uses
 `--legacy`; Arc uses `--legacy --with-gas-price` with the 25 gwei floor; everything else uses EIP-1559 estimation.
+
+### opBNB (204) order recovery (added 2026-11-29)
+
+Order `4efd6534` paid 10.595 USDT (`0x9e5A…96f3`, 18 decimals) to its V2 forwarder `0x7a50…eF5E` on opBNB before F2 / P2
+existed there (pay-in tx `0x007410471de005211a63a7a393d3a6941a6e8e8a54ba677dc803638ddc6abacd`).
+`script/opbnb-deploy-and-flush-4efd6534.sh opbnb` deploys F2, creates P2 and flushes that clone to the hub in one run
+(`script/RecoverOrderV2.s.sol`, entry `recover()`): every step is skipped when already on chain, F2 / P2 / runtime hashes /
+clone address / hub are asserted before and after, and the deployer key comes from `DEPLOYER_PRIVATE_KEY` or the D2
+Keychain item read inside the process. `--dry-run` is a keyless simulation. `OPBNB_RPC_URL_OVERRIDE` (plus
+`DEPLOYER_ADDRESS`) is for testing against an anvil fork only; the RPC must still report chainId 204.
+Fork rehearsal (2026-11-29): gas F2 980,105 + P2 416,530 + clone-and-flush 131,482 at 0.001 gwei, about 0.0000016 BNB
+plus a small L1 data fee; the script requires 3x the measured gas at 2x the live gas price plus 0.00002 BNB.
+
+Key sources (`script/lib-deployer-key.sh`, shared by both one-shot scripts): `DEPLOYER_PRIVATE_KEY`, or
+`DEPLOYER_KEY_FILE` + `DEPLOYER_KEY_NAME` (one `NAME=value` line extracted from a dotenv file, never sourced), or the D2
+Keychain item. The address is derived in-process (`script/WhoAmI.s.sol`) and must equal `EXPECTED_DEPLOYER` when set.
+
+`script/bridge-bnb-bsc-to-opbnb.sh bsc` funds the signer on opBNB: `depositETH(200000, "")` on the official opBNB
+L1StandardBridge proxy `0xF05F0e4362859c3331Cb9395CBC201E3Fa6757Ea` on BSC (credits msg.sender on opBNB). Address from
+docs.bnbchain.org (opBNB protocol addresses, `Proxy__OVM_L1StandardBridge`) and confirmed on chain: opBNB
+`L2StandardBridge.OTHER_BRIDGE()` returns it, its EIP-1967 implementation is the docs' `L1StandardBridge` `0x6df3…c403`,
+`messenger()` = `0xd95D…9c4f` = L2 messenger `OTHER_MESSENGER()`, and that messenger's `PORTAL()` = docs'
+`OptimismPortalProxy` `0x1876…a519`. Modes: `--simulate <addr>` (eth_call + estimate, no key), broadcast (waits up to
+20 min for the opBNB credit, skips if the signer already holds >= 0.0005 BNB on opBNB), `--wait-only <addr>`.
 
 ## Mainnet deployments (2026-10-25, deployer D2 `0xF54C…22cd`, main `a64708a` + this PR's wrapper fixes)
 

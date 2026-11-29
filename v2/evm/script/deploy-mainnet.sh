@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Mainnet deploy wrapper for script/DeployV2.s.sol (one chain per invocation).
 #
-#   DEPLOYER_PRIVATE_KEY=... script/deploy-mainnet.sh <ethereum|base|bnb|arbitrum|polygon|hyperevm|world|arc|celo> [--broadcast]
+#   DEPLOYER_PRIVATE_KEY=... script/deploy-mainnet.sh <ethereum|base|bnb|arbitrum|polygon|hyperevm|world|arc|celo|opbnb> [--broadcast]
 #   SCRIPT=script/FlushDrill.s.sol DRILL_TOKEN=... DRILL_TOKEN_UNITS=... script/deploy-mainnet.sh <net> [--broadcast]
 #
 # - The private key is read ONLY from the DEPLOYER_PRIVATE_KEY environment variable (the Solidity
@@ -23,7 +23,7 @@ export DEPLOYER_PRIVATE_KEY
 
 FORGE=${FORGE:-arc-forge}
 CAST=${CAST:-arc-cast}
-NET=${1:?network: ethereum | base | bnb | arbitrum | polygon | hyperevm | world | arc | celo}
+NET=${1:?network: ethereum | base | bnb | arbitrum | polygon | hyperevm | world | arc | celo | opbnb}
 MODE=${2:-}
 
 case "$NET" in
@@ -36,6 +36,7 @@ case "$NET" in
   world)    URL=${RPC_URL:-https://worldchain-mainnet.g.alchemy.com/public};  WANT=480;   FAMILY=ethereum ;;
   arc)      URL=${RPC_URL:-https://rpc.mainnet.arc.io};                       WANT=5042;  FAMILY=arc ;;
   celo)     URL=${RPC_URL:-https://forno.celo.org};                           WANT=42220; FAMILY=ethereum ;;
+  opbnb)    URL=${RPC_URL:-https://opbnb-mainnet-rpc.bnbchain.org};          WANT=204;   FAMILY=ethereum ;;
   *) echo "unknown network $NET" >&2; exit 2 ;;
 esac
 
@@ -43,9 +44,11 @@ GOT=$("$CAST" chain-id --rpc-url "$URL")
 if [[ "$GOT" != "$WANT" ]]; then
   echo "refusing: RPC $URL reports chainId $GOT, expected $WANT" >&2; exit 3
 fi
-case "$GOT" in 1|8453|56|42161|137|999|480|5042|42220) ;; *) echo "refusing: chainId $GOT not in mainnet allowlist" >&2; exit 3 ;; esac
+case "$GOT" in 1|8453|56|42161|137|999|480|5042|42220|204) ;; *) echo "refusing: chainId $GOT not in mainnet allowlist" >&2; exit 3 ;; esac
 
 ARGS=(script "${SCRIPT:-script/DeployV2.s.sol}" --rpc-url "$URL" -vvvv)
+# Optional entry point other than run() (e.g. SIG='recover()' for script/RecoverOrderV2.s.sol).
+if [[ -n "${SIG:-}" ]]; then ARGS+=(--sig "$SIG"); fi
 if [[ "$FAMILY" == "arc" ]]; then
   BASEFEE=$("$CAST" base-fee --rpc-url "$URL")
   FLOOR=25000000000
