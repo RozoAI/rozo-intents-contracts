@@ -12,18 +12,96 @@ on:
         type: string
 
 permissions:
-  id-token: write
-  contents: write
-  attestations: write
+  contents: read
+
+env:
+  PACKAGE: payment
+  RELATIVE_PATH: v1/stellar/payment
 
 jobs:
-  release-payment-contract:
-    uses: stellar-expert/soroban-build-workflow/.github/workflows/release.yml@6b16426dd3a61715ddddf83a2df322a6371fe071
-    with:
-      release_name: ${{ github.event.inputs.release_name || github.ref_name }}
-      release_description: 'ROZO Intents V1 Payment Contract - Stellar payment wrapper for cross-chain stablecoin intents'
-      relative_path: 'v1/stellar/payment'
-      package: 'payment'
-      home_domain: 'rozo.ai'
-    secrets:
-      release_token: ${{ secrets.GITHUB_TOKEN }}
+  build:
+    runs-on: ubuntu-24.04
+    outputs:
+      digest: ${{ steps.wasm.outputs.digest }}
+      version: ${{ steps.wasm.outputs.version }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Install verified Stellar CLI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --proto '=https' --proto-redir '=https' -fsSL --max-time 300 -o cli.tgz https://github.com/stellar/stellar-cli/releases/download/v28.1.0/stellar-cli-28.1.0-x86_64-unknown-linux-gnu.tar.gz
+          echo "c1680deee94301d33ada7a17f98411e642a4248c727afbd2e43050d345746462  cli.tgz" | sha256sum -c -
+          mkdir cli
+          tar -xzf cli.tgz -C cli stellar
+          gh attestation verify cli/stellar --repo stellar/stellar-cli --cert-identity 'https://github.com/stellar/stellar-cli/.github/workflows/binaries.yml@refs/tags/v28.1.0'
+          echo "$RUNNER_TEMP/cli" >> "$GITHUB_PATH"
+      - id: wasm
+        working-directory: ${{ env.RELATIVE_PATH }}
+        run: |
+          set -euo pipefail
+          rustup target add wasm32v1-none
+          version=$(cargo metadata --no-deps --format-version=1 | jq -er --arg p "$PACKAGE" '.packages[] | select(.name==$p) | .version')
+          [[ "$version" =~ ^[0-9A-Za-z.+-]+$ ]]
+          mkdir "$RUNNER_TEMP/out"
+          stellar contract build --optimize --package "$PACKAGE" --out-dir "$RUNNER_TEMP/out" --meta "source_repo=github:$GITHUB_REPOSITORY" --meta home_domain=rozo.ai
+          files=("$RUNNER_TEMP"/out/*.wasm)
+          [[ ${#files[@]} == 1 && -f "${files[0]}" && ! -L "${files[0]}" ]]
+          cp "${files[0]}" "$RUNNER_TEMP/contract.wasm"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "digest=$(sha256sum "$RUNNER_TEMP/contract.wasm" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - id: upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wasm-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/contract.wasm
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      DIGEST: ${{ needs.build.outputs.digest }}
+      VERSION: ${{ needs.build.outputs.version }}
+      RELEASE_NAME: ${{ github.event.inputs.release_name || github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
+      - name: Verify and name release asset
+        run: |
+          set -euo pipefail
+          [[ "$DIGEST" =~ ^[a-f0-9]{64}$ && "$VERSION" =~ ^[0-9A-Za-z.+-]+$ ]]
+          [[ "$RELEASE_NAME" =~ ^[A-Za-z0-9][A-Za-z0-9._+-]*$ ]]
+          echo "$DIGEST  contract.wasm" | sha256sum -c -
+          asset="${PACKAGE}_v${VERSION}.wasm"
+          mv contract.wasm "$asset"
+          suffix=""
+          if [[ "$RELEASE_NAME" != "$VERSION" && "$RELEASE_NAME" != "v$VERSION" ]]; then suffix="_pkg$VERSION"; fi
+          tag="${RELEASE_NAME}_v1_stellar_payment_${PACKAGE}${suffix}_cli28.1.0"
+          git check-ref-format "refs/tags/$tag"
+          echo "ASSET=$asset" >> "$GITHUB_ENV"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+      - uses: actions/attest-build-provenance@ef244123eb79f2f7a7e75d99086184180e6d0018
+        with:
+          subject-path: ${{ env.ASSET }}
+      - name: Publish verified asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$TAG" "$ASSET" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --notes 'ROZO Intents V1 Payment Contract - Stellar payment wrapper for cross-chain stablecoin intents'
+      - name: Submit contract metadata
+        run: |
+          set -euo pipefail
+          jq -n '{repository:(env.GITHUB_SERVER_URL+"/"+env.GITHUB_REPOSITORY),commitHash:env.GITHUB_SHA,jobId:env.GITHUB_JOB,runId:env.GITHUB_RUN_ID,contractHash:env.DIGEST,relativePath:env.RELATIVE_PATH,packageName:env.PACKAGE}' |
+            curl -fsS --max-time 15 -H 'Content-Type: application/json' --data-binary @- https://api.stellar.expert/explorer/public/contract-validation/match
